@@ -2,7 +2,6 @@ package dev.cheburashka.crowhide.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import dev.cheburashka.crowhide.CrowHide;
 import dev.cheburashka.crowhide.client.model.CrowModel;
 import net.fabricmc.api.ClientModInitializer;
@@ -12,15 +11,14 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.entity.PolarBearRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
-import net.minecraft.network.PacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 import static dev.cheburashka.crowhide.CrowHide.LOGGER;
 import static org.apache.commons.lang3.RandomUtils.nextDouble;
@@ -39,7 +37,8 @@ public class CrowHideClient implements ClientModInitializer {
 
     private static int animationTickNeed = 80;
 
-    private enum AnimationState {IDLE, DISAPPEARING};
+    private enum AnimationState {IDLE, DISAPPEARING}
+
     private static AnimationState animationState = AnimationState.IDLE;
 
     private SimpleParticleType activateParticle = ParticleTypes.SMOKE;
@@ -47,6 +46,8 @@ public class CrowHideClient implements ClientModInitializer {
     private Double randomDouble = 0.8;
 
     private static int ticksRemaining = 0;
+
+    private Vec3 crowStartPos;
 
     @Override
     public void onInitializeClient() {
@@ -59,8 +60,17 @@ public class CrowHideClient implements ClientModInitializer {
         Identifier texture = CrowHide.id("textures/entity/crow.png");
 
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
+            if (!isEffectActive()) {
+                return;
+            }
             Player player = Minecraft.getInstance().player;
-            if (player == null) {return;}
+            if (player == null) {
+                return;
+            }
+            if (crowStartPos == null){
+                return;
+            }
+
 
             SubmitNodeCollector collector = context.submitNodeCollector();
 
@@ -69,7 +79,9 @@ public class CrowHideClient implements ClientModInitializer {
 
             var cameraPos = context.levelState().cameraRenderState.pos;
 
-            poseStack.translate(player.getX() + 1 - cameraPos.x, player.getY() + 1.5 - cameraPos.y, player.getZ() - cameraPos.z);
+            int ticksAway = (animationTickNeed - 10) - ticksRemaining;
+
+            poseStack.translate(crowStartPos.x - ticksAway * 0.075 -  cameraPos.x, crowStartPos.y - cameraPos.y, crowStartPos.z - cameraPos.z);
             poseStack.scale(1.0F, -1.0F, -1.0F);
 
             entityRenderState.ageInTicks = context.levelState().gameTime % 12 + context.levelState().cameraRenderState.cameraEntityPartialTicks;
@@ -93,6 +105,7 @@ public class CrowHideClient implements ClientModInitializer {
                     client.player.sendSystemMessage(Component.literal("Key pressed | You are spawning crows!"));
                     animationState = AnimationState.DISAPPEARING;
                     ticksRemaining = animationTickNeed;
+                    crowStartPos = null;
 
                     CreateParticle(activateParticle, client, randomDouble);
 
@@ -100,37 +113,43 @@ public class CrowHideClient implements ClientModInitializer {
             }
             if (animationState == AnimationState.DISAPPEARING) {
                 ticksRemaining -= 1;
-
-                //if (client.player.Avatar)
+                if (ticksRemaining == animationTickNeed - 10) {
+                    crowStartPos = client.player.getClientPosition().add(0, 1.5, 0);
+                }
 
                 if (ticksRemaining == 0) {
                     client.player.sendSystemMessage(Component.literal("Key pressed | You are visible now!"));
                     animationState = AnimationState.IDLE;
                 }
 
-                if (ticksRemaining % 4 == 0){
+                if (ticksRemaining % 4 == 0) {
                     CreateParticle(activateParticle, client, randomDouble);
                 }
             }
+
+
         });
     }
 
-    private void CreateParticle(SimpleParticleType particleType, Minecraft client_, Double pardon){
+    private void CreateParticle(SimpleParticleType particleType, Minecraft client_, Double pardon) {
         Double randomX = (nextDouble() * pardon) - (pardon * 0.5);
         Double randomZ = (nextDouble() * pardon) - (pardon * 0.5);
         client_.level.addParticle(particleType, client_.player.getX() + randomX, client_.player.getY(), client_.player.getZ() + randomZ, 0, 0.1, 0);
     }
 
-    public static boolean shouldHideLegs(){
+    public static boolean shouldHideLegs() {
         return animationState == AnimationState.DISAPPEARING && ticksRemaining <= animationTickNeed - 10;
     }
-    public static boolean shouldHideUpperBody(){
+
+    public static boolean shouldHideUpperBody() {
         return animationState == AnimationState.DISAPPEARING && ticksRemaining <= animationTickNeed - 20;
     }
-    public static boolean shouldHideHead(){
+
+    public static boolean shouldHideHead() {
         return animationState == AnimationState.DISAPPEARING && ticksRemaining <= animationTickNeed - 30;
     }
-    public boolean isEffectActive(){
+
+    public boolean isEffectActive() {
         return animationState == AnimationState.DISAPPEARING;
     }
 
