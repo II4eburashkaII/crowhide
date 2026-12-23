@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"package": "dev.cheburashka.crowhide.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"mixins",
+		"PlayerModelMixin",
+		"muteSoundsMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
